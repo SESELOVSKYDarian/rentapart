@@ -246,3 +246,4 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/models.php';
 require_once __DIR__ . '/upload.php';
 require_once __DIR__ . '/layout.php';
+require_once __DIR__ . '/mail.php';

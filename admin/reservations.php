@@ -14,11 +14,21 @@ if (is_post()) {
     } elseif (!in_array($action, ['confirm', 'cancel'], true)) {
         flash('error', 'Acción inválida.');
     } else {
-        $err = reservation_set_status($rid, $action === 'confirm' ? 'confirmed' : 'cancelled');
+        $newStatus = $action === 'confirm' ? 'confirmed' : 'cancelled';
+        $err = reservation_set_status($rid, $newStatus);
         if ($err) {
             flash('error', $err);
         } else {
-            flash('ok', $action === 'confirm' ? 'Reserva confirmada.' : 'Reserva cancelada. Las fechas quedaron libres.');
+            $notice = '';
+            if ($res['status'] !== $newStatus && mail_enabled()) {
+                try {
+                    notify_reservation_status($rid);
+                    $notice = ' Le avisamos al huésped por correo.';
+                } catch (Throwable $e) {
+                    error_log('notify_reservation_status: ' . $e->getMessage());
+                }
+            }
+            flash('ok', ($action === 'confirm' ? 'Reserva confirmada.' : 'Reserva cancelada. Las fechas quedaron libres.') . $notice);
         }
     }
     redirect('admin/reservations.php' . (!empty($_POST['back']) ? '?status=' . urlencode(input_str('back', 12)) : ''));
