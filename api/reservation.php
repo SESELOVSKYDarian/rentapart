@@ -44,10 +44,13 @@ if ($str('website', 100) !== '') {
     json_response(['ok' => true, 'code' => 'XXXXXXXXXX', 'total' => 0, 'nights' => 0]); // bot: se ignora en silencio
 }
 
-if (rate_limited('reservation', 6, 3600)) {
-    json_response(['error' => 'Hiciste demasiados pedidos seguidos. Probá de nuevo en un rato.'], 429);
+// Dos límites por IP: pocos pedidos registrados por hora y un tope más amplio de intentos.
+// Así un huésped que se equivoca al cargar el teléfono no queda bloqueado, pero nadie puede
+// llenar el calendario de solicitudes falsas ni probar sin fin.
+if (rate_limited('reservation', 6, 3600) || rate_limited('reservation_try', 30, 3600)) {
+    json_response(['ok' => false, 'error' => 'Hiciste demasiados pedidos seguidos. Probá de nuevo en un rato.'], 429);
 }
-rate_hit('reservation');
+rate_hit('reservation_try');
 
 try {
     $result = reservation_create(
@@ -59,7 +62,14 @@ try {
         $str('email', 190),
         $str('phone', 40)
     );
-    json_response(['ok' => true] + $result, 201);
+    rate_hit('reservation');
+    try {
+        $emailSent = notify_reservation_created($result['code']);
+    } catch (Throwable $e) {
+        error_log('notify_reservation_created: ' . $e->getMessage());
+        $emailSent = false;
+    }
+    json_response(['ok' => true, 'email_sent' => $emailSent] + $result, 201);
 } catch (ReservationError $e) {
     json_response(['ok' => false, 'error' => $e->getMessage()], 409);
 } catch (Throwable $e) {

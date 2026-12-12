@@ -19,6 +19,12 @@ function agents_all(): array
               FROM users u ORDER BY u.role = 'admin' DESC, u.name")->fetchAll();
 }
 
+/** Usuarios activos que pueden tener propiedades a su cargo (para que el admin elija el responsable). */
+function active_agents(): array
+{
+    return q("SELECT id, name, role FROM users WHERE active = 1 ORDER BY role = 'admin', name")->fetchAll();
+}
+
 function user_email_taken(string $email, int $exceptId = 0): bool
 {
     return (int)q('SELECT COUNT(*) FROM users WHERE email = ? AND id <> ?', [mb_strtolower($email), $exceptId])->fetchColumn() > 0;
@@ -92,10 +98,30 @@ function property_save(?int $id, int $agentId, array $d): int
              $d['max_guests'], $d['bedrooms'], $d['bathrooms'], $d['amenities'], $d['tag'], $d['published']]);
         return (int)db()->lastInsertId();
     }
-    q('UPDATE properties SET name=?, district=?, city=?, type=?, description=?, price_night=?, cleaning_fee=?, max_guests=?, bedrooms=?, bathrooms=?, amenities=?, tag=?, published=? WHERE id=?',
-        [$d['name'], $d['district'], $d['city'], $d['type'], $d['description'], $d['price_night'], $d['cleaning_fee'],
+    q('UPDATE properties SET agent_id=?, name=?, district=?, city=?, type=?, description=?, price_night=?, cleaning_fee=?, max_guests=?, bedrooms=?, bathrooms=?, amenities=?, tag=?, published=? WHERE id=?',
+        [$agentId, $d['name'], $d['district'], $d['city'], $d['type'], $d['description'], $d['price_night'], $d['cleaning_fee'],
          $d['max_guests'], $d['bedrooms'], $d['bathrooms'], $d['amenities'], $d['tag'], $d['published'], $id]);
     return $id;
+}
+
+/**
+ * Elimina una propiedad que nunca tuvo reservas (con sus fotos y bloqueos).
+ * Si tuvo reservas no se borra, para no perder el historial: se puede despublicar.
+ * Devuelve null si se borró o el motivo por el que no.
+ */
+function property_delete(int $id): ?string
+{
+    $count = (int)q('SELECT COUNT(*) FROM reservations WHERE property_id = ?', [$id])->fetchColumn();
+    if ($count > 0) {
+        return 'Esta propiedad tiene reservas registradas y no se puede borrar. Si no querés que aparezca en el sitio, despublicala.';
+    }
+    $paths = array_column(photos_of($id), 'path');
+    q('DELETE FROM properties WHERE id = ?', [$id]); // fotos y bloqueos se borran en cascada
+    foreach ($paths as $path) {
+        delete_upload($path);
+    }
+    @rmdir(uploads_dir() . '/properties/' . $id);
+    return null;
 }
 
 /* ───────── Disponibilidad ───────── */

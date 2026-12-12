@@ -5,8 +5,9 @@ const link=(label,path,cls='')=>`<a class="${cls}" href="#${path}">${label}</a>`
 const button=(label,action,cls='')=>`<button class="btn ${cls}" data-action="${action}">${label}</button>`;
 const field=(label,value='',type='text')=>`<label class="field">${label}<input type="${type}" value="${value}"></label>`;
 const header=()=>`<rentapart-navbar></rentapart-navbar>`;
-const footer=()=>`<footer class="container row"><small>© 2026 rentapart</small><small>hola@rentapart.com</small><small>WhatsApp ↗</small></footer>`;
-const propertyCard=(p,i)=>`<article class="card property"><a href="#departamento" data-property="${i}"><img src="${escapeDemo(demoPropertyImage(p))}" alt="${escapeDemo(p.name)}"><div class="content"><small>${p.district} · BUENOS AIRES</small><h3>${escapeDemo(p.name)}</h3><div class="price"><span>USD ${p.price} / noche</span></div></div></a></article>`;
+const siteInfo = {};
+const footer=()=>{const email=/^[^\s@]+@[^\s@]+$/.test(siteInfo.email||'')?siteInfo.email:'hola@rentapart.com';const wa=/^\d{8,15}$/.test(siteInfo.whatsapp||'')?siteInfo.whatsapp:'';return `<footer class="container row"><small>© ${new Date().getFullYear()} rentapart</small><small><a href="mailto:${escapeDemo(email)}">${escapeDemo(email)}</a></small><small>${wa?`<a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp ↗</a>`:'WhatsApp ↗'}</small></footer>`};
+const propertyCard=(p,i)=>`<article class="card property"><a href="#departamento" data-property="${i}"><img src="${escapeDemo(demoPropertyImage(p))}" alt="${escapeDemo(p.name)}"><div class="content"><small>${escapeDemo(p.district)} · BUENOS AIRES</small><h3>${escapeDemo(p.name)}</h3><div class="price"><span>USD ${p.price} / noche</span></div></div></a></article>`;
 function calendar(){return `<div class="panel calendar"><div class="row"><h3>Diciembre 2026</h3><span>‹　　　　　　　　　›</span></div><div class="calendar-grid">${['L','M','M','J','V','S','D'].map(d=>`<small>${d}</small>`).join('')}<span></span>${Array.from({length:31},(_,i)=>`<button class="${i+1>=18&&i+1<=22?'selected':''}" data-action="dia">${i+1}</button>`).join('')}</div></div>`}
 function escapeDemo(value) {
   return String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -41,6 +42,9 @@ async function loadApi() {
     if (!Array.isArray(data.properties)) throw new Error('formato');
     properties = data.properties.map(mapApiProperty);
     API.on = true;
+    window.rentapartSite = window.rentapartSite || fetch('api/site.php', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(r => (r.ok && (r.headers.get('content-type') || '').includes('json')) ? r.json() : null).catch(() => null);
+    Object.assign(siteInfo, (await window.rentapartSite) || {});
     const wanted = sessionStorage.getItem('propertyId');
     if (wanted) {
       const index = properties.findIndex(p => String(p.id) === wanted);
@@ -85,7 +89,7 @@ function getTrip() {
   const district = properties.some(property => property.district === input.district?.toUpperCase()) ? input.district.toUpperCase() : '';
   const type = ['Monoambiente', 'Departamento', 'Dúplex', 'Casa'].includes(input.type) ? input.type : '';
   const destination = String(input.destination || '').slice(0, 60);
-  return { arrival, departure, guests: Math.min(10, Math.max(1, Number(input.guests) || 2)), district, type, destination };
+  return { arrival, departure, guests: Math.min(maxGuestsAllowed(), Math.max(1, Number(input.guests) || 2)), district, type, destination };
 }
 
 function tripNights(trip) { return (Date.parse(trip.departure) - Date.parse(trip.arrival)) / stayDay; }
@@ -103,8 +107,18 @@ function available(property, trip) {
     trip.departure <= item.arrival || trip.arrival >= item.departure);
 }
 
+function maxGuestsAllowed() {
+  const biggest = Math.max(0, ...properties.map(p => Number(p.maxGuests) || 0));
+  return Math.min(16, Math.max(6, biggest));
+}
+
+function capacityProblem(property, trip) {
+  const max = Number(property?.maxGuests) || 0;
+  return API.on && max && trip.guests > max ? `Este lugar admite hasta ${max} ${max === 1 ? 'huésped' : 'huéspedes'}.` : '';
+}
+
 function guestOptions(selected) {
-  return [1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${selected === n ? 'selected' : ''}>${n === 1 ? '1 huésped' : n + ' huéspedes'}</option>`).join('');
+  return Array.from({ length: maxGuestsAllowed() }, (_, i) => i + 1).map(n => `<option value="${n}" ${selected === n ? 'selected' : ''}>${n === 1 ? '1 huésped' : n + ' huéspedes'}</option>`).join('');
 }
 
 function tripFields(trip, includeDistrict = false) {
@@ -134,6 +148,7 @@ function rxMatches(trip) {
     if (trip.type && (property.type || 'Departamento') !== trip.type) return false;
     if (dest && !(rxNorm(property.city || 'Buenos Aires').includes(dest) || rxNorm(property.district).includes(dest) || rxNorm(property.name).includes(dest))) return false;
     if (rxState.cheap && property.price > 100) return false;
+    if (API.on && property.maxGuests && trip.guests > property.maxGuests) return false;
     return available(index, trip);
   });
   if (rxState.sort) list = [...list].sort((a, b) => a.property.price - b.property.price);
@@ -211,14 +226,15 @@ function departamento() {
     </section>
     <div class="fx-body">
       <div class="fx-main">
-        <div class="fx-facts"><span>${escapeDemo(property.type || 'Departamento')}</span><span>Hasta ${property.maxGuests || 2} huéspedes</span><span>${property.bedrooms ?? 1} ${(property.bedrooms ?? 1) === 1 ? 'dormitorio' : 'dormitorios'}</span><span>${property.bathrooms ?? 1} ${(property.bathrooms ?? 1) === 1 ? 'baño' : 'baños'}</span></div>
-        <p class="fx-lead">${escapeDemo(property.description || 'Un departamento equipado para estancias cortas, cerca de cafés, comercios y transporte.')}</p>
+        <div class="fx-facts"><span>${escapeDemo(property.type || 'Departamento')}</span><span>Hasta ${Number(property.maxGuests) || 2} huéspedes</span><span>${property.bedrooms ?? 1} ${(property.bedrooms ?? 1) === 1 ? 'dormitorio' : 'dormitorios'}</span><span>${property.bathrooms ?? 1} ${(property.bathrooms ?? 1) === 1 ? 'baño' : 'baños'}</span></div>
+        ${property.description || !API.on ? `<p class="fx-lead">${escapeDemo(property.description || 'Un departamento equipado para estancias cortas, cerca de cafés, comercios y transporte.')}</p>` : ''}
         <div class="fx-gallery">
           <img src="${cover}" alt="Sala principal">
-          <img src="${escapeDemo((property.photos && property.photos[1]) || 'assets/f9321.webp')}" alt="Otra vista de ${escapeDemo(property.name)}">
+          ${(property.photos && property.photos[1]) || !API.on ? `<img src="${escapeDemo((property.photos && property.photos[1]) || 'assets/f9321.webp')}" alt="Otra vista de ${escapeDemo(property.name)}">` : ''}
+          ${API.on ? (property.photos || []).slice(2).map((src, i) => `<img src="${escapeDemo(src)}" alt="Vista ${i + 3} de ${escapeDemo(property.name)}" loading="lazy">`).join('') : ''}
         </div>
         <div class="fx-list">
-          ${(property.amenities && property.amenities.length ? property.amenities : ['Wi-Fi', 'Cocina equipada', 'Aire acondicionado', 'Ropa de cama']).map(item => `<div><span>${escapeDemo(item)}</span><b>Incluido</b></div>`).join('')}
+          ${(property.amenities && property.amenities.length ? property.amenities : (API.on ? [] : ['Wi-Fi', 'Cocina equipada', 'Aire acondicionado', 'Ropa de cama'])).map(item => `<div><span>${escapeDemo(item)}</span><b>Incluido</b></div>`).join('')}
         </div>
         <a class="fx-map" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(district + ', ' + (property.city || 'Buenos Aires'))}" target="_blank" rel="noopener">Ver ${escapeDemo(district)} en el mapa ↗</a>
       </div>
@@ -226,7 +242,7 @@ function departamento() {
         <div class="fx-price">USD ${property.price} <small>por noche</small></div>
         <div class="trip-fields">${tripFields(trip)}</div>
         <div class="trip-cost" aria-live="polite">${estimate(property, trip)}</div>
-        <p class="trip-status" role="status">${available(chosen, trip) ? (API.on ? 'Fechas disponibles.' : 'Fechas disponibles en la demo.') : 'Estas fechas no están disponibles.'}</p>
+        <p class="trip-status" role="status">${capacityProblem(property, trip) || (available(chosen, trip) ? (API.on ? 'Fechas disponibles.' : 'Fechas disponibles en la demo.') : 'Estas fechas no están disponibles.')}</p>
         <button class="btn full" type="submit">Continuar a la reserva</button>
       </form>
     </div>
@@ -264,7 +280,7 @@ function confirmacion() {
       <div class="row"><span>${nightsLabel(r.nights)}</span><span></span></div>
       <div class="row trip-total"><strong>Total</strong><strong>USD ${Math.round(r.total)}</strong></div>
     </div>
-    <p>El agente va a revisar tu solicitud y confirmarla. Guardá tu código de reserva.</p>
+    <p>${r.emailSent ? 'Te mandamos un correo con el detalle. Cuando el anfitrión revise tu solicitud, te avisamos por correo si quedó confirmada.' : 'El anfitrión va a revisar tu solicitud y confirmarla. Guardá tu código de reserva.'}</p>
     ${link('Volver a explorar', 'explorar', 'btn')}</main>${footer()}`;
   }
   const receipts = readDemo('rentapartReservations', []);
@@ -309,8 +325,8 @@ app.addEventListener('change', event => {
     duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220
   });
   if (form.dataset.tripForm === 'details') {
-    form.querySelector('.trip-status').textContent = available(chosen, trip) ?
-      (API.on ? 'Fechas disponibles.' : 'Fechas disponibles en la demo.') : 'Estas fechas no están disponibles.';
+    form.querySelector('.trip-status').textContent = capacityProblem(properties[chosen], trip) || (available(chosen, trip) ?
+      (API.on ? 'Fechas disponibles.' : 'Fechas disponibles en la demo.') : 'Estas fechas no están disponibles.');
   }
 });
 
@@ -342,6 +358,11 @@ app.addEventListener('submit', event => {
     render();
     return;
   }
+  const tooMany = capacityProblem(properties[chosen], trip);
+  if (tooMany) {
+    form.querySelector('.trip-status').textContent = tooMany;
+    return;
+  }
   if (!available(chosen, trip)) {
     form.querySelector('.trip-status').textContent = 'Estas fechas no están disponibles. Elegí otro rango.';
     return;
@@ -369,7 +390,7 @@ app.addEventListener('submit', event => {
       .then(async ({ response, data }) => {
         if (data.ok) {
           sessionStorage.setItem('rentapartApiReceipt', JSON.stringify({
-            code: data.code, total: data.total, nights: data.nights, name: property.name,
+            code: data.code, total: data.total, nights: data.nights, name: property.name, emailSent: data.email_sent === true,
             arrival: trip.arrival, departure: trip.departure, guests: trip.guests
           }));
           await loadApi();

@@ -39,7 +39,7 @@ page_title('Agentes', 'Creá y administrá quién puede cargar propiedades y ges
         <td class="num"><div class="actions" style="justify-content:flex-end">
           <a class="btn line small" href="<?= e(base_url('admin/agent.php?id=' . (int)$a['id'])) ?>">Editar</a>
           <?php if ((int)$a['id'] !== (int)$user['id']): ?>
-            <form method="post" data-confirm="<?= $a['active'] ? '¿Desactivar a este agente? No podrá ingresar.' : '¿Activar a este agente?' ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$a['id'] ?>"><button class="btn <?= $a['active'] ? 'danger' : '' ?> small" type="submit"><?= $a['active'] ? 'Desactivar' : 'Activar' ?></button></form>
+            <form method="post" data-confirm="<?= $a['active'] ? '¿Desactivar a este agente? No podrá ingresar. Sus propiedades siguen publicadas: reasignalas desde Propiedades si hace falta.' : '¿Activar a este agente?' ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$a['id'] ?>"><button class="btn <?= $a['active'] ? 'danger' : '' ?> small" type="submit"><?= $a['active'] ? 'Desactivar' : 'Activar' ?></button></form>
           <?php endif; ?>
         </div></td>
       </tr>

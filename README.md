@@ -80,7 +80,27 @@ Las páginas públicas consultan la API al cargar (`api/properties.php`, `api/si
 - Los accesos de agente (`#acceso`, `#agente/...`) llevan a `admin/login.php`.
 - **Sin backend** (por ejemplo, abriendo el sitio con un servidor estático), todo sigue funcionando con los datos de demostración.
 
+## Correos de reservas
+
+Con `mail.enabled => true` y una casilla en `mail.from` (de tu mismo dominio), el sitio manda:
+
+- **Solicitud nueva:** al huésped (con el código y el detalle) y al agente responsable (con los datos del huésped y el enlace al panel). Opcional: copia a `mail.admin_copy`.
+- **Confirmada o cancelada:** al huésped, cuando el agente la gestiona desde el panel.
+
+Usa `mail()` de PHP, que viene configurado en la mayoría de los hostings compartidos. Si un correo no sale, la reserva igual se registra y el error queda en el log. Completá también `app.url` para que los enlaces de los correos apunten al dominio real.
+
+## Puesta en producción
+
+GitHub Pages solo sirve la versión de demostración (no ejecuta PHP). Para el sitio real hace falta un hosting con PHP 8.1+ y MySQL/MariaDB.
+
+1. Subir los archivos (sin `backups/`, `config/config.php` ni `storage/`).
+2. Crear la base y el usuario; copiar `config/config.example.php` a `config/config.php` y completarlo (`https => true`, `app.url`, `mail`).
+3. Correr `php scripts/install.php` por SSH. Si el hosting no tiene SSH, importar `database/schema.sql` desde phpMyAdmin y correr el instalador una vez desde una copia local apuntando a esa base.
+4. Entrar a `/admin/`, cambiar el correo del administrador (Agentes → Editar) y la contraseña (Mi cuenta).
+5. Cargar logo, colores, foto de inicio y contacto en **Personalización**, y las propiedades reales con sus fotos.
+6. Hacer una reserva de prueba y confirmarla para revisar que lleguen los correos.
+
 ## Pendiente
 
-- Envío de correos de confirmación al huésped y al agente.
-- Pagos online.
+- Pagos online (hoy la reserva queda pendiente y se coordina el pago por fuera).
+- Reseñas reales en el inicio (`home.js`, lista `REVIEWS`): hoy son textos de ejemplo.

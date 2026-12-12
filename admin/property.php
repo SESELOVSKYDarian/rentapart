@@ -21,6 +21,16 @@ if (is_post()) {
     csrf_check();
     $action = $_POST['action'] ?? 'save';
 
+    if ($prop !== null && $action === 'delete') {
+        $err = property_delete((int)$prop['id']);
+        if ($err !== null) {
+            flash('error', $err);
+            redirect('admin/property.php?id=' . (int)$prop['id']);
+        }
+        flash('ok', 'Propiedad eliminada.');
+        redirect('admin/properties.php');
+    }
+
     if ($prop !== null && in_array($action, ['photo_add', 'photo_delete', 'photo_up'], true)) {
         if ($action === 'photo_add') {
             $added = 0;
@@ -55,8 +65,21 @@ if (is_post()) {
     }
 
     [$data, $errors] = property_input();
+    // Responsable: el agente siempre es dueño de lo que carga; el admin puede asignarla a otro usuario activo.
+    $ownerId = (int)($prop['agent_id'] ?? $user['id']);
+    if (is_admin($user)) {
+        $wanted = input_int('agent_id', 0, PHP_INT_MAX, 0);
+        if ($wanted > 0) {
+            if (in_array($wanted, array_map('intval', array_column(active_agents(), 'id')), true)) {
+                $ownerId = $wanted;
+            } else {
+                $errors[] = 'Elegí un responsable activo.';
+            }
+        }
+    }
+    $data['agent_id'] = $ownerId;
     if (!$errors) {
-        $newId = property_save($prop ? (int)$prop['id'] : null, (int)($prop['agent_id'] ?? $user['id']), $data);
+        $newId = property_save($prop ? (int)$prop['id'] : null, $ownerId, $data);
         flash('ok', $prop ? 'Cambios guardados.' : 'Propiedad creada. Ahora podés subir las fotos.');
         redirect('admin/property.php?id=' . $newId);
     }
@@ -85,6 +108,10 @@ page_title($prop ? $prop['name'] : 'Nueva propiedad', $prop ? 'Editá los datos,
         <input name="city" value="<?= e($data['city']) ?>" maxlength="80"></label>
       <label class="field">Tipo
         <select name="type"><?php foreach (RA_TYPES as $t): ?><option<?= $data['type'] === $t ? ' selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select></label>
+      <?php if (is_admin($user)): $owner = (int)($data['agent_id'] ?? ($prop['agent_id'] ?? $user['id'])); ?>
+      <label class="field wide">Responsable <small>(quién la gestiona y recibe las solicitudes)</small>
+        <select name="agent_id"><?php foreach (active_agents() as $ag): ?><option value="<?= (int)$ag['id'] ?>"<?= (int)$ag['id'] === $owner ? ' selected' : '' ?>><?= e($ag['name']) ?><?= $ag['role'] === 'admin' ? ' (administración)' : '' ?></option><?php endforeach; ?></select></label>
+      <?php endif; ?>
       <label class="field">Etiqueta <small>(opcional, ej. "Favorito")</small>
         <input name="tag" value="<?= e($data['tag']) ?>" maxlength="40"></label>
       <label class="field">Precio por noche (USD)
@@ -140,6 +167,12 @@ page_title($prop ? $prop['name'] : 'Nueva propiedad', $prop ? 'Editá los datos,
         <h2>Disponibilidad</h2>
         <p class="lead" style="margin-bottom:16px">Bloqueá fechas y mirá las reservas en el calendario.</p>
         <a class="btn line" href="<?= e(base_url('admin/calendar.php?property=' . (int)$prop['id'])) ?>">Abrir calendario</a>
+      </section>
+      <section class="card">
+        <h2>Eliminar propiedad</h2>
+        <p class="lead" style="margin-bottom:16px">Solo se puede borrar si nunca tuvo reservas. Si ya tuvo, despublicala para que no aparezca en el sitio.</p>
+        <form method="post" data-confirm="¿Eliminar esta propiedad y sus fotos? No se puede deshacer."><?= csrf_field() ?><input type="hidden" name="action" value="delete">
+          <button class="btn danger" type="submit">Eliminar propiedad</button></form>
       </section>
     <?php endif; ?>
   </div>
